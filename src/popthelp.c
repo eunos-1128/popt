@@ -5,12 +5,14 @@
  */
 
 /* (C) 1998-2002 Red Hat, Inc. -- Licensing details are in the COPYING
-   file accompanying popt source distributions, available from 
+   file accompanying popt source distributions, available from
    ftp://ftp.rpm.org/pub/rpm/dist. */
 
 #include "system.h"
 
+#ifndef _WIN32
 #define        POPT_USE_TIOCGWINSZ
+#endif
 #ifdef POPT_USE_TIOCGWINSZ
 #include <sys/ioctl.h>
 #endif
@@ -32,7 +34,7 @@
 NORETURN
 static void displayArgs(poptContext con,
 		UNUSED(enum poptCallbackReason foo),
-		struct poptOption * key, 
+		struct poptOption * key,
 		UNUSED(const char * arg),
 		UNUSED(void * data))
 {
@@ -81,6 +83,18 @@ static struct poptOption poptHelpOptions2[] = {
 
 struct poptOption * poptHelpOptionsI18N = poptHelpOptions2;
 
+#ifdef _WIN32
+const struct poptOption * poptGetAliasOptions(void)
+{
+    return poptAliasOptions;
+}
+
+const struct poptOption * poptGetHelpOptions(void)
+{
+    return poptHelpOptionsI18N;
+}
+#endif
+
 #define        _POPTHELP_MAXLINE       ((size_t)79)
 
 typedef struct columns_s {
@@ -88,13 +102,13 @@ typedef struct columns_s {
     size_t max;
 } * columns_t;
 
-/** 
+/**
  * Return no. of columns in output window.
  * @param fp           FILE
- * @return             no. of columns 
- */ 
+ * @return             no. of columns
+ */
 static size_t maxColumnWidth(FILE *fp)
-{   
+{
     size_t maxcols = _POPTHELP_MAXLINE;
 #if defined(TIOCGWINSZ)
     struct winsize ws;
@@ -108,7 +122,7 @@ static size_t maxColumnWidth(FILE *fp)
     }
 #endif
     return maxcols;
-}   
+}
 
 /**
  * Determine number of display characters in a string.
@@ -220,6 +234,13 @@ singleOptionDefaultValue(size_t lineLength,
     *le++ = ' ';
   if (opt->arg) {	/* XXX programmer error */
     poptArg arg = { .ptr = opt->arg };
+#ifdef _WIN32
+    if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE_FUNC && opt->arg != NULL) {
+        const struct poptOption *(*getTable)(void) =
+            (const struct poptOption *(*)(void))opt->arg;
+        arg.opt = getTable();
+    }
+#endif
     switch (poptArgType(opt)) {
     case POPT_ARG_VAL:
     case POPT_ARG_INT:
@@ -491,7 +512,7 @@ static size_t maxArgWidth(const struct poptOption * opt,
     size_t max = 0;
     size_t len = 0;
     const char * argDescrip;
-    
+
     if (opt != NULL)
     while (opt->longName || opt->shortName || opt->arg) {
 	if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE) {
@@ -527,7 +548,7 @@ static size_t maxArgWidth(const struct poptOption * opt,
 	}
 	opt++;
     }
-    
+
     return max;
 }
 
@@ -587,15 +608,22 @@ static void singleTableHelp(poptContext con, FILE * fp,
     if (table != NULL)
     for (opt = table; opt->longName || opt->shortName || opt->arg; opt++) {
 	void * arg = opt->arg;
-	if (poptArgType(opt) != POPT_ARG_INCLUDE_TABLE)
+	if (poptArgType(opt) != POPT_ARG_INCLUDE_TABLE && poptArgType(opt) != POPT_ARG_INCLUDE_TABLE_FUNC)
 	    continue;
+#ifdef _WIN32
+	if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE_FUNC && opt->arg != NULL) {
+	    const struct poptOption *(*getTable)(void) =
+	        (const struct poptOption *(*)(void))opt->arg;
+	    arg = (void *)getTable();
+	}
+#endif
 	/* XXX sick hack to preserve pretense of ABI. */
 	if (arg == poptHelpOptions)
 	    arg = poptHelpOptionsI18N;
 	sub_transdom = getTableTranslationDomain(arg);
 	if (sub_transdom == NULL)
 	    sub_transdom = translation_domain;
-	    
+
 	/* If no popt aliases/execs, skip poptAliasOption processing. */
 	if (arg == poptAliasOptions && !(con->numAliases || con->numExecs))
 	    continue;
@@ -688,7 +716,7 @@ static size_t singleOptionUsage(FILE * fp, columns_t columns,
     if ((columns->cur + len) > columns->max) {
 	fprintf(fp, "\n       ");
 	columns->cur = (size_t)7;
-    } 
+    }
 
     fprintf(fp, " [");
     if (prtshort)
@@ -768,8 +796,15 @@ static size_t singleTableUsage(poptContext con, FILE * fp, columns_t columns,
         if (poptArgType(opt) == POPT_ARG_INTL_DOMAIN) {
 	    translation_domain = (const char *)opt->arg;
 	} else
-	if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE) {
+	if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE || poptArgType(opt) == POPT_ARG_INCLUDE_TABLE_FUNC) {
 	    void * arg = opt->arg;
+#ifdef _WIN32
+	    if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE_FUNC && opt->arg != NULL) {
+	        const struct poptOption *(*getTable)(void) =
+	            (const struct poptOption *(*)(void))opt->arg;
+	        arg = (void *)getTable();
+	    }
+#endif
 	    /* XXX sick hack to preserve pretense of ABI. */
 	    if (arg == poptHelpOptions)
 		arg = poptHelpOptionsI18N;
@@ -826,15 +861,22 @@ static size_t showShortOptions(const struct poptOption * opt, FILE * fp,
 	    if (!strchr(s, opt->shortName) && isprint((int)opt->shortName)
 	     && opt->shortName != ' ')
 		s[strlen(s)] = opt->shortName;
-	} else if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE) {
+	} else if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE || poptArgType(opt) == POPT_ARG_INCLUDE_TABLE_FUNC) {
 	    void * arg = opt->arg;
+#ifdef _WIN32
+	    if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE_FUNC && opt->arg != NULL) {
+	        const struct poptOption *(*getTable)(void) =
+	            (const struct poptOption *(*)(void))opt->arg;
+	        arg = (void *)getTable();
+	    }
+#endif
 	    /* XXX sick hack to preserve pretense of ABI. */
 	    if (arg == poptHelpOptions)
 		arg = poptHelpOptionsI18N;
 	    if (arg)	/* XXX program error */
 		len = showShortOptions(arg, fp, s);
 	}
-    } 
+    }
 
     /* On return to top level, print the short options, return print length. */
     if (s != str && *s != '\0') {

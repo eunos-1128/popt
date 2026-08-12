@@ -2,13 +2,19 @@
  */
 
 /* (C) 1998-2000 Red Hat, Inc. -- Licensing details are in the COPYING
-   file accompanying popt source distributions, available from 
+   file accompanying popt source distributions, available from
    ftp://ftp.rpm.org/pub/rpm/dist. */
 
 #ifndef H_POPT
 #define H_POPT
 
 #include <stdio.h>			/* for FILE * */
+
+#if defined(_WIN32) && !defined(DLL_EXPORT)
+#define POPT_DATA __declspec(dllimport)
+#else
+#define POPT_DATA
+#endif
 
 #define POPT_OPTION_DEPTH	10
 
@@ -21,8 +27,8 @@
 #define POPT_ARG_LONG		 3U	/*!< arg ==> long */
 #define POPT_ARG_INCLUDE_TABLE	 4U	/*!< arg points to table */
 #define POPT_ARG_CALLBACK	 5U	/*!< table-wide callback... must be
-					   set first in table; arg points 
-					   to callback, descrip points to 
+					   set first in table; arg points
+					   to callback, descrip points to
 					   callback data to pass */
 #define POPT_ARG_INTL_DOMAIN     6U	/*!< set the translation domain
 					   for this table and any
@@ -144,19 +150,27 @@ typedef struct poptItem_s {
 /**
  * Empty table marker to enable displaying popt alias/exec options.
  */
-extern struct poptOption poptAliasOptions[];
+POPT_DATA extern struct poptOption poptAliasOptions[];
+#ifdef _WIN32
+#define POPT_AUTOALIAS { NULL, '\0', POPT_ARG_INCLUDE_TABLE_FUNC, (void *)poptGetAliasOptions, 0, "Options implemented via popt alias/exec:", NULL },
+#else
 #define POPT_AUTOALIAS { NULL, '\0', POPT_ARG_INCLUDE_TABLE, poptAliasOptions, \
 			0, "Options implemented via popt alias/exec:", NULL },
+#endif
 
 /**
  * Auto help table options.
  */
-extern struct poptOption poptHelpOptions[];
+POPT_DATA extern struct poptOption poptHelpOptions[];
 
-extern struct poptOption * poptHelpOptionsI18N;
+POPT_DATA extern struct poptOption * poptHelpOptionsI18N;
 
+#ifdef _WIN32
+#define POPT_AUTOHELP { NULL, '\0', POPT_ARG_INCLUDE_TABLE_FUNC, (void *)poptGetHelpOptions, 0, "Help options:", NULL },
+#else
 #define POPT_AUTOHELP { NULL, '\0', POPT_ARG_INCLUDE_TABLE, poptHelpOptions, \
 			0, "Help options:", NULL },
+#endif
 
 #define POPT_TABLEEND { NULL, '\0', 0, NULL, 0, NULL, NULL }
 
@@ -173,7 +187,7 @@ typedef struct poptOption * poptOption;
 /**
  */
 enum poptCallbackReason {
-    POPT_CALLBACK_REASON_PRE	= 0, 
+    POPT_CALLBACK_REASON_PRE	= 0,
     POPT_CALLBACK_REASON_POST	= 1,
     POPT_CALLBACK_REASON_OPTION = 2
 };
@@ -190,11 +204,16 @@ extern "C" {
  * @param arg		@todo Document.
  * @param data		@todo Document.
  */
-typedef void (*poptCallbackType) (poptContext con, 
+typedef void (*poptCallbackType) (poptContext con,
 		enum poptCallbackReason reason,
 		const struct poptOption * opt,
 		const char * arg,
 		const void * data);
+
+#ifdef _WIN32
+const struct poptOption * poptGetAliasOptions(void);
+const struct poptOption * poptGetHelpOptions(void);
+#endif
 
 /**
  * Destroy context.
@@ -391,7 +410,7 @@ int poptParseArgvString(const char * s,
 		int * argcPtr, const char *** argvPtr);
 
 /**
- * Parses an input configuration file and returns an string that is a 
+ * Parses an input configuration file and returns an string that is a
  * command line.  For use with popt.  You must free the return value when done.
  *
  * Given the file:
@@ -400,14 +419,14 @@ int poptParseArgvString(const char * s,
     #   this one too
 aaa
   bbb
-    ccc   
+    ccc
 bla=bla
 
 this_is   =   fdsafdas
-     bad_line=        
+     bad_line=
   really bad line
   really bad line  = again
-5555=   55555   
+5555=   55555
   test = with lots of spaces
 \endverbatim
 *
@@ -419,12 +438,12 @@ this_is   =   fdsafdas
 * Passing this to poptParseArgvString() yields an argv of:
 \verbatim
 '--aaa'
-'--bbb' 
-'--ccc' 
-'--bla=bla' 
-'--this_is=fdsafdas' 
-'--5555=55555' 
-'--test=with lots of spaces' 
+'--bbb'
+'--ccc'
+'--bla=bla'
+'--this_is=fdsafdas'
+'--5555=55555'
+'--test=with lots of spaces'
 \endverbatim
  *
  * @bug NULL is returned if file line is too long.
@@ -552,9 +571,9 @@ typedef struct poptBits_s {
 #define _POPT_BITS_M    ((3U * _POPT_BITS_N) / 2U)
 #define _POPT_BITS_K    16U	/*!< no. of linear hash combinations */
 
-extern unsigned int _poptBitsN;
-extern  unsigned int _poptBitsM;
-extern  unsigned int _poptBitsK;
+POPT_DATA extern unsigned int _poptBitsN;
+POPT_DATA extern  unsigned int _poptBitsM;
+POPT_DATA extern  unsigned int _poptBitsK;
 
 int poptBitsAdd(poptBits bits, const char * s);
 int poptBitsChk(poptBits bits, const char * s);

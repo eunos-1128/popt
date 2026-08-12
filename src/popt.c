@@ -12,9 +12,18 @@
 
 #include <float.h>
 #include <math.h>
+#ifdef HAVE_UNISTD_H
 #include <unistd.h>
+#endif
 #include <limits.h>
 #include <errno.h>
+#ifdef _WIN32
+#include <io.h>
+#include <process.h>
+#define access _access
+#define execvp _execvp
+#define X_OK 0
+#endif
 
 #include "poptint.h"
 
@@ -74,8 +83,16 @@ static void invokeCallbacksPRE(poptContext con, const struct poptOption * opt)
     if (opt != NULL)
     for (; opt->longName || opt->shortName || opt->arg; opt++) {
 	poptArg arg = { .ptr = opt->arg };
+#ifdef _WIN32
+	if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE_FUNC && opt->arg != NULL) {
+	    const struct poptOption *(*getTable)(void) =
+		(const struct poptOption *(*)(void))opt->arg;
+	    arg.opt = getTable();
+	}
+#endif
 	if (arg.ptr)
 	switch (poptArgType(opt)) {
+	case POPT_ARG_INCLUDE_TABLE_FUNC:
 	case POPT_ARG_INCLUDE_TABLE:	/* Recurse on included sub-tables. */
 	    poptSubstituteHelpI18N(arg.opt);	/* XXX side effects */
 	    invokeCallbacksPRE(con, arg.opt);
@@ -94,8 +111,16 @@ static void invokeCallbacksPOST(poptContext con, const struct poptOption * opt)
     if (opt != NULL)
     for (; opt->longName || opt->shortName || opt->arg; opt++) {
 	poptArg arg = { .ptr = opt->arg };
+#ifdef _WIN32
+	if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE_FUNC && opt->arg != NULL) {
+	    const struct poptOption *(*getTable)(void) =
+		(const struct poptOption *(*)(void))opt->arg;
+	    arg.opt = getTable();
+	}
+#endif
 	if (arg.ptr)
 	switch (poptArgType(opt)) {
+	case POPT_ARG_INCLUDE_TABLE_FUNC:
 	case POPT_ARG_INCLUDE_TABLE:	/* Recurse on included sub-tables. */
 	    poptSubstituteHelpI18N(arg.opt);	/* XXX side effects */
 	    invokeCallbacksPOST(con, arg.opt);
@@ -120,11 +145,19 @@ static void invokeCallbacksOPTION(poptContext con,
     if (opt != NULL)
     for (; opt->longName || opt->shortName || opt->arg; opt++) {
 	poptArg arg = { .ptr = opt->arg };
+	#ifdef _WIN32
+	if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE_FUNC && opt->arg != NULL) {
+	    const struct poptOption *(*getTable)(void) =
+		(const struct poptOption *(*)(void))opt->arg;
+	    arg.opt = getTable();
+	}
+	#endif
 	switch (poptArgType(opt)) {
+	case POPT_ARG_INCLUDE_TABLE_FUNC:
 	case POPT_ARG_INCLUDE_TABLE:	/* Recurse on included sub-tables. */
 	    poptSubstituteHelpI18N(arg.opt);	/* XXX side effects */
-	    if (opt->arg != NULL)
-		invokeCallbacksOPTION(con, opt->arg, myOpt, myData, shorty);
+	    if (arg.opt != NULL)
+		invokeCallbacksOPTION(con, arg.opt, myOpt, myData, shorty);
 	    break;
 	case POPT_ARG_CALLBACK:		/* Save callback info. */
 	    if (CBF_ISSET(opt, SKIPOPTION))
@@ -378,7 +411,7 @@ static int handleAlias(poptContext con,
     con->os->currAlias = con->aliases + i;
     {	const char ** av;
 	int ac = con->os->currAlias->argc;
-	/* Append --foo=bar arg to alias argv array (if present). */ 
+	/* Append --foo=bar arg to alias argv array (if present). */
 	if (longName && nextArg != NULL && *nextArg != '\0') {
 	    av = malloc((ac + 1 + 1) * sizeof(*av));
 	    if (av != NULL) {	/* XXX won't happen. */
@@ -516,7 +549,7 @@ static int execCommand(poptContext con)
     if (rc) goto exit;
     rc = setreuid(getuid(), getuid());
     if (rc) goto exit;
-#else
+#elif !defined(_WIN32)
     /* refuse to exec if we cannot drop suid/sgid privileges */
     if (getuid() != geteuid() || getgid() != getegid()) {
 	errno = ENOTSUP;
@@ -566,8 +599,16 @@ findOption(const struct poptOption * opt,
 
     for (; opt->longName || opt->shortName || opt->arg; opt++) {
 	poptArg arg = { .ptr = opt->arg };
+#ifdef _WIN32
+	if (poptArgType(opt) == POPT_ARG_INCLUDE_TABLE_FUNC && opt->arg != NULL) {
+	    const struct poptOption *(*getTable)(void) =
+		(const struct poptOption *(*)(void))opt->arg;
+	    arg.opt = getTable();
+	}
+#endif
 
 	switch (poptArgType(opt)) {
+	case POPT_ARG_INCLUDE_TABLE_FUNC:
 	case POPT_ARG_INCLUDE_TABLE:	/* Recurse on included sub-tables. */
 	{   const struct poptOption * opt2;
 
@@ -906,7 +947,7 @@ int poptSaveString(const char *** argvp,
     if (*argvp != NULL)
     while ((*argvp)[argc] != NULL)
 	argc++;
- 
+
     if ((*argvp = xrealloc(*argvp, (argc + 1 + 1) * sizeof(**argvp))) != NULL) {
 	(*argvp)[argc++] = xstrdup(val);
 	(*argvp)[argc  ] = NULL;
@@ -1405,7 +1446,7 @@ int poptGetNextOpt(poptContext con)
 		    {
 			poptStripArg(con, con->os->next);
 		    }
-		
+
 		    if (con->os->argv != NULL) {	/* XXX can't happen */
 			if (F_ISSET(opt, OPTIONAL) &&
 			    con->os->argv[con->os->next][0] == '-') {
@@ -1546,7 +1587,7 @@ poptContext poptFreeContext(poptContext con)
     con->otherHelp = _free(con->otherHelp);
     con->execPath = _free(con->execPath);
     con->arg_strip = PBM_FREE(con->arg_strip);
-    
+
     con = _free(con);
     return con;
 }
@@ -1696,19 +1737,19 @@ int poptStrippedArgv(poptContext con, int argc, char ** argv)
     int numargs = argc;
     int j = 1;
     int i;
-    
+
     if (con->arg_strip)
     for (i = 1; i < argc; i++) {
 	if (PBM_ISSET(i, con->arg_strip))
 	    numargs--;
     }
-    
+
     for (i = 1; i < argc; i++) {
 	if (con->arg_strip && PBM_ISSET(i, con->arg_strip))
 	    continue;
 	argv[j] = (j < numargs) ? argv[i] : NULL;
 	j++;
     }
-    
+
     return numargs;
 }

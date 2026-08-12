@@ -50,7 +50,11 @@ static inline char * stpcpy (char *dest, const char * src) {
 #define	xmalloc(_size) 		malloc(_size)
 #define	xcalloc(_nmemb, _size)	calloc((_nmemb), (_size))
 #define	xrealloc(_ptr, _size)	realloc((_ptr), (_size))
+#ifdef _WIN32
+#define xstrdup(_str)	_strdup(_str)
+#else
 #define	xstrdup(_str)	strdup(_str)
+#endif
 #endif  /* defined(HAVE_MCHECK_H) && defined(__GNUC__) */
 
 #if defined(HAVE_SECURE_GETENV)
@@ -59,8 +63,8 @@ static inline char * stpcpy (char *dest, const char * src) {
 #define	getenv(_s)	__secure_getenv(_s)
 #endif
 
-#if !defined(__GNUC__) && !defined(__attribute__)
-#define __attribute__(x) 
+#if !defined(__GNUC__) && !defined(__clang__) && !defined(__attribute__)
+#define __attribute__(x)
 #endif
 #define UNUSED(x) x __attribute__((__unused__))
 #define FORMAT(a, b, c) __attribute__((__format__ (a, b, c)))
