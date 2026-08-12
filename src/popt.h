@@ -43,6 +43,7 @@
 #define	POPT_ARG_ARGV		12U	/*!< dupe'd arg appended to realloc'd argv array. */
 #define	POPT_ARG_SHORT		13U	/*!< arg ==> short */
 #define	POPT_ARG_BITSET		(16U+14U)	/*!< arg ==> bit set */
+#define POPT_ARG_INCLUDE_TABLE_FUNC 15U /*!< arg points to function returning table */
 
 #define POPT_ARG_MASK		0x000000FFU
 #define POPT_GROUP_MASK		0x0000FF00U
